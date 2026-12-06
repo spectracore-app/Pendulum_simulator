@@ -1,4 +1,6 @@
 import io
+import os
+import tempfile
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
@@ -125,11 +127,19 @@ def build_animation_gif(l1_val, l2_val, th0_val, g_val, n_frames, fps_val):
 
     ani = FuncAnimation(fig, update, frames=n_frames, interval=1000 / fps_val, blit=False)
 
-    buf = io.BytesIO()
-    ani.save(buf, writer="pillow", fps=fps_val)
-    plt.close(fig)
-    buf.seek(0)
-    return buf.getvalue()
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".gif", delete=False) as tmp:
+            tmp_path = tmp.name
+        ani.save(tmp_path, writer="pillow", fps=fps_val)
+        with open(tmp_path, "rb") as f:
+            gif_data = f.read()
+    finally:
+        plt.close(fig)
+        if tmp_path and os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+    return gif_data
 
 
 m1, m2, m3 = st.columns(3)
