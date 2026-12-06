@@ -6,52 +6,36 @@ from PIL import Image
 import streamlit as st
 
 st.set_page_config(
-    page_title="Pendulum Period Simulator",
+    page_title="Simple Pendulum Simulator",
     page_icon="⏳",
     layout="wide",
 )
 
-st.title("⏳ Pendulum Period Simulator (Chota vs. Lamba Jhoola)")
-st.caption("Exact nonlinear RK4 solver comparing two pendulums side by side")
+st.title("⏳ Simple Pendulum Simulator (Chota vs. Lamba Jhoola)")
+st.caption("Simple harmonic small-angle formula: θ(t) = θ₀ cos(√(g/L) · t) and T = 2π√(L/g)")
 
 # Sidebar controls
 st.sidebar.header("Pendulum Parameters")
 g = st.sidebar.number_input("Gravity g (m/s²)", min_value=0.1, max_value=30.0, value=9.81, step=0.01)
 L1 = st.sidebar.slider("Chota Jhoola Length L₁ (m)", min_value=0.2, max_value=5.0, value=1.0, step=0.1)
 L2 = st.sidebar.slider("Lamba Jhoola Length L₂ (m)", min_value=0.5, max_value=10.0, value=4.0, step=0.1)
-theta0_deg = st.sidebar.slider("Starting Angle θ₀ (degrees)", min_value=1.0, max_value=60.0, value=25.0, step=1.0)
+theta0_deg = st.sidebar.slider("Starting Angle θ₀ (degrees)", min_value=1.0, max_value=30.0, value=15.0, step=1.0)
 duration = st.sidebar.slider("Animation Duration (s)", min_value=4, max_value=20, value=12, step=1)
 fps = st.sidebar.select_slider("Frame Rate (FPS)", options=[15, 20, 30], value=20)
 
 theta0 = np.radians(theta0_deg)
 frames = int(fps * duration)
 
-# Small-angle reference period
+# Simple pendulum time period formula
 T1 = 2.0 * np.pi * np.sqrt(L1 / g)
 T2 = 2.0 * np.pi * np.sqrt(L2 / g)
 
 
-def simulate_pendulum(length, theta_init, n_frames, dt_f, substeps=5):
-    """RK4 numerical solver for exact nonlinear simple pendulum motion."""
-    dt = dt_f / substeps
-    theta = float(theta_init)
-    omega = 0.0
-    thetas = np.zeros(n_frames, dtype=float)
-
-    def deriv(th, om):
-        return om, -(g / length) * np.sin(th)
-
-    for i in range(n_frames):
-        thetas[i] = theta
-        for _ in range(substeps):
-            k1_t, k1_w = deriv(theta, omega)
-            k2_t, k2_w = deriv(theta + 0.5 * dt * k1_t, omega + 0.5 * dt * k1_w)
-            k3_t, k3_w = deriv(theta + 0.5 * dt * k2_t, omega + 0.5 * dt * k2_w)
-            k4_t, k4_w = deriv(theta + dt * k3_t, omega + dt * k3_w)
-            theta += (dt / 6.0) * (k1_t + 2.0 * k2_t + 2.0 * k3_t + k4_t)
-            omega += (dt / 6.0) * (k1_w + 2.0 * k2_w + 2.0 * k3_w + k4_w)
-
-    return thetas
+def simulate_simple_pendulum(length, theta_init, n_frames, fps_val, g_val):
+    """Simple pendulum formula: theta(t) = theta_0 * cos(sqrt(g / L) * t)."""
+    t = np.arange(n_frames, dtype=float) / fps_val
+    omega_n = np.sqrt(g_val / length)
+    return theta_init * np.cos(omega_n * t)
 
 
 @st.cache_data(show_spinner=False)
@@ -60,8 +44,8 @@ def build_animation_gif(l1_val, l2_val, th0_val, g_val, n_frames, fps_val):
     t1_period = 2.0 * np.pi * np.sqrt(l1_val / g_val)
     t2_period = 2.0 * np.pi * np.sqrt(l2_val / g_val)
 
-    th1 = simulate_pendulum(l1_val, th0_val, n_frames, dt_f)
-    th2 = simulate_pendulum(l2_val, th0_val, n_frames, dt_f)
+    th1 = simulate_simple_pendulum(l1_val, th0_val, n_frames, fps_val, g_val)
+    th2 = simulate_simple_pendulum(l2_val, th0_val, n_frames, fps_val, g_val)
 
     max_len = max(l1_val, l2_val, 4.0)
     y_min = -max_len - 0.8
@@ -89,7 +73,7 @@ def build_animation_gif(l1_val, l2_val, th0_val, g_val, n_frames, fps_val):
     ax.text(
         x1_pivot,
         0.35,
-        f"Chota Jhoola\nL = {l1_val:.1f} m | T ≈ {t1_period:.2f} s",
+        f"Chota Jhoola\nL = {l1_val:.1f} m | T = {t1_period:.2f} s",
         color="#38BDF8",
         ha="center",
         va="bottom",
@@ -99,7 +83,7 @@ def build_animation_gif(l1_val, l2_val, th0_val, g_val, n_frames, fps_val):
     ax.text(
         x2_pivot,
         0.35,
-        f"Lamba Jhoola\nL = {l2_val:.1f} m | T ≈ {t2_period:.2f} s",
+        f"Lamba Jhoola\nL = {l2_val:.1f} m | T = {t2_period:.2f} s",
         color="#F97316",
         ha="center",
         va="bottom",
@@ -155,7 +139,7 @@ m3.metric("Period Ratio (T₂ / T₁)", f"{T2 / T1:.2f}×")
 with st.spinner("Generating pendulum animation..."):
     gif_bytes = build_animation_gif(L1, L2, theta0, g, frames, fps)
 
-st.image(gif_bytes, caption="Pendulum Comparison Animation", use_container_width=True)
+st.image(gif_bytes, caption="Simple Pendulum Comparison Animation", use_container_width=True)
 
 st.download_button(
     label="Download Animation (.gif)",
