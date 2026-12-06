@@ -1,9 +1,8 @@
 import io
-import os
-import tempfile
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from PIL import Image
 import streamlit as st
 
 st.set_page_config(
@@ -26,7 +25,6 @@ fps = st.sidebar.select_slider("Frame Rate (FPS)", options=[15, 20, 30], value=2
 
 theta0 = np.radians(theta0_deg)
 frames = int(fps * duration)
-dt_frame = 1.0 / fps
 
 # Small-angle reference period
 T1 = 2.0 * np.pi * np.sqrt(L1 / g)
@@ -69,7 +67,8 @@ def build_animation_gif(l1_val, l2_val, th0_val, g_val, n_frames, fps_val):
     y_min = -max_len - 0.8
     x_lim = max(4.5, l2_val + 1.2)
 
-    fig, ax = plt.subplots(figsize=(9, 5.5), dpi=110)
+    fig, ax = plt.subplots(figsize=(8.5, 5.2), dpi=100)
+    canvas = FigureCanvasAgg(fig)
     fig.patch.set_facecolor("#111827")
     ax.set_facecolor("#111827")
     ax.set_xlim(-x_lim, x_lim + 0.4)
@@ -110,36 +109,42 @@ def build_animation_gif(l1_val, l2_val, th0_val, g_val, n_frames, fps_val):
 
     time_text = ax.text(0.0, y_min + 0.25, "", color="#F9FAFB", ha="center", fontsize=12, fontweight="bold")
 
-    def update(frame_idx):
-        t_now = frame_idx * dt_f
-        x1 = x1_pivot + l1_val * np.sin(th1[frame_idx])
-        y1 = -l1_val * np.cos(th1[frame_idx])
-        rope1.set_data([x1_pivot, x1], [0, y1])
-        bob1.set_data([x1], [y1])
-
-        x2 = x2_pivot + l2_val * np.sin(th2[frame_idx])
-        y2 = -l2_val * np.cos(th2[frame_idx])
-        rope2.set_data([x2_pivot, x2], [0, y2])
-        bob2.set_data([x2], [y2])
-
-        time_text.set_text(f"Time: {t_now:.1f} s   |   T = 2π √(L/g)")
-        return rope1, bob1, rope2, bob2, time_text
-
-    ani = FuncAnimation(fig, update, frames=n_frames, interval=1000 / fps_val, blit=False)
-
-    tmp_path = None
+    pil_frames = []
     try:
-        with tempfile.NamedTemporaryFile(suffix=".gif", delete=False) as tmp:
-            tmp_path = tmp.name
-        ani.save(tmp_path, writer="pillow", fps=fps_val)
-        with open(tmp_path, "rb") as f:
-            gif_data = f.read()
+        for frame_idx in range(n_frames):
+            t_now = frame_idx * dt_f
+            x1 = x1_pivot + l1_val * np.sin(th1[frame_idx])
+            y1 = -l1_val * np.cos(th1[frame_idx])
+            rope1.set_data([x1_pivot, x1], [0, y1])
+            bob1.set_data([x1], [y1])
+
+            x2 = x2_pivot + l2_val * np.sin(th2[frame_idx])
+            y2 = -l2_val * np.cos(th2[frame_idx])
+            rope2.set_data([x2_pivot, x2], [0, y2])
+            bob2.set_data([x2], [y2])
+
+            time_text.set_text(f"Time: {t_now:.1f} s   |   T = 2π √(L/g)")
+
+            canvas.draw()
+            w, h = canvas.get_width_height()
+            rgba_buf = np.frombuffer(canvas.buffer_rgba(), dtype=np.uint8).reshape(h, w, 4)
+            img = Image.fromarray(rgba_buf, mode="RGBA").convert("P", palette=Image.ADAPTIVE)
+            pil_frames.append(img)
     finally:
         plt.close(fig)
-        if tmp_path and os.path.exists(tmp_path):
-            os.remove(tmp_path)
 
-    return gif_data
+    out_buf = io.BytesIO()
+    duration_ms = int(1000 / fps_val)
+    pil_frames[0].save(
+        out_buf,
+        format="GIF",
+        save_all=True,
+        append_images=pil_frames[1:],
+        duration=duration_ms,
+        loop=0,
+    )
+    out_buf.seek(0)
+    return out_buf.getvalue()
 
 
 m1, m2, m3 = st.columns(3)
