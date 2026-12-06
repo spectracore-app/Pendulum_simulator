@@ -6,46 +6,44 @@ from PIL import Image
 import streamlit as st
 
 st.set_page_config(
-    page_title="Simple Pendulum Simulator",
+    page_title="Time Period Simulator",
     page_icon="⏳",
     layout="wide",
 )
 
-st.title("⏳ Simple Pendulum Simulator")
-st.caption("Simple harmonic motion: x(t) = A cos(√(g/L) · t) and T = 2π√(L/g)")
+st.title("⏳ Time Period Simulator")
 
 # Sidebar controls
-st.sidebar.header("Pendulum Parameters")
+st.sidebar.header("Parameters")
 g = st.sidebar.number_input("Gravity g (m/s²)", min_value=0.1, max_value=30.0, value=9.81, step=0.01)
 L1 = st.sidebar.slider("Pendulum 1 Length L₁ (m)", min_value=0.2, max_value=5.0, value=1.0, step=0.1)
 L2 = st.sidebar.slider("Pendulum 2 Length L₂ (m)", min_value=0.5, max_value=10.0, value=4.0, step=0.1)
-amp_deg = st.sidebar.slider("Max Swing Amplitude (degrees)", min_value=1.0, max_value=30.0, value=15.0, step=1.0)
 duration = st.sidebar.slider("Animation Duration (s)", min_value=4, max_value=20, value=12, step=1)
 fps = st.sidebar.select_slider("Frame Rate (FPS)", options=[15, 20, 30], value=20)
 
-max_disp = np.radians(amp_deg)
 frames = int(fps * duration)
 
-# Simple pendulum time period formula
-T1 = 2.0 * np.pi * np.sqrt(L1 / g)
-T2 = 2.0 * np.pi * np.sqrt(L2 / g)
+
+def calc_time_period(length, gravity):
+    """Calculate time period using T = 2 * pi * sqrt(L / g)."""
+    return 2.0 * np.pi * np.sqrt(length / gravity)
 
 
-def simulate_simple_pendulum(length, amp_rad, n_frames, fps_val, g_val):
-    """Simple harmonic pendulum displacement: x_disp(t) = amp_rad * cos(sqrt(g / L) * t)."""
-    t = np.arange(n_frames, dtype=float) / fps_val
-    omega_n = np.sqrt(g_val / length)
-    return amp_rad * np.cos(omega_n * t)
+T1 = calc_time_period(L1, g)
+T2 = calc_time_period(L2, g)
 
 
 @st.cache_data(show_spinner=False)
-def build_animation_gif(l1_val, l2_val, amp_val, g_val, n_frames, fps_val):
+def build_animation_gif(l1_val, l2_val, t1_val, t2_val, g_val, n_frames, fps_val):
     dt_f = 1.0 / fps_val
-    t1_period = 2.0 * np.pi * np.sqrt(l1_val / g_val)
-    t2_period = 2.0 * np.pi * np.sqrt(l2_val / g_val)
+    max_swing = 0.25
 
-    disp1 = simulate_simple_pendulum(l1_val, amp_val, n_frames, fps_val, g_val)
-    disp2 = simulate_simple_pendulum(l2_val, amp_val, n_frames, fps_val, g_val)
+    omega1 = 2.0 * np.pi / t1_val
+    omega2 = 2.0 * np.pi / t2_val
+
+    t_arr = np.arange(n_frames, dtype=float) * dt_f
+    pos1 = max_swing * np.cos(omega1 * t_arr)
+    pos2 = max_swing * np.cos(omega2 * t_arr)
 
     max_len = max(l1_val, l2_val, 4.0)
     y_min = -max_len - 0.8
@@ -73,7 +71,7 @@ def build_animation_gif(l1_val, l2_val, amp_val, g_val, n_frames, fps_val):
     ax.text(
         x1_pivot,
         0.35,
-        f"Pendulum 1 (L₁)\nL = {l1_val:.1f} m | T = {t1_period:.2f} s",
+        f"Pendulum 1 (L₁)\nL = {l1_val:.1f} m | T = {t1_val:.2f} s",
         color="#38BDF8",
         ha="center",
         va="bottom",
@@ -83,7 +81,7 @@ def build_animation_gif(l1_val, l2_val, amp_val, g_val, n_frames, fps_val):
     ax.text(
         x2_pivot,
         0.35,
-        f"Pendulum 2 (L₂)\nL = {l2_val:.1f} m | T = {t2_period:.2f} s",
+        f"Pendulum 2 (L₂)\nL = {l2_val:.1f} m | T = {t2_val:.2f} s",
         color="#F97316",
         ha="center",
         va="bottom",
@@ -97,17 +95,17 @@ def build_animation_gif(l1_val, l2_val, amp_val, g_val, n_frames, fps_val):
     try:
         for frame_idx in range(n_frames):
             t_now = frame_idx * dt_f
-            x1 = x1_pivot + l1_val * np.sin(disp1[frame_idx])
-            y1 = -l1_val * np.cos(disp1[frame_idx])
+            x1 = x1_pivot + l1_val * np.sin(pos1[frame_idx])
+            y1 = -l1_val * np.cos(pos1[frame_idx])
             rope1.set_data([x1_pivot, x1], [0, y1])
             bob1.set_data([x1], [y1])
 
-            x2 = x2_pivot + l2_val * np.sin(disp2[frame_idx])
-            y2 = -l2_val * np.cos(disp2[frame_idx])
+            x2 = x2_pivot + l2_val * np.sin(pos2[frame_idx])
+            y2 = -l2_val * np.cos(pos2[frame_idx])
             rope2.set_data([x2_pivot, x2], [0, y2])
             bob2.set_data([x2], [y2])
 
-            time_text.set_text(f"Time: {t_now:.1f} s   |   T = 2π √(L/g)")
+            time_text.set_text(f"Time: {t_now:.1f} s")
 
             canvas.draw()
             w, h = canvas.get_width_height()
@@ -136,14 +134,14 @@ m1.metric("Pendulum 1 Period (T₁)", f"{T1:.2f} s")
 m2.metric("Pendulum 2 Period (T₂)", f"{T2:.2f} s")
 m3.metric("Period Ratio (T₂ / T₁)", f"{T2 / T1:.2f}×")
 
-with st.spinner("Generating pendulum animation..."):
-    gif_bytes = build_animation_gif(L1, L2, max_disp, g, frames, fps)
+with st.spinner("Generating animation..."):
+    gif_bytes = build_animation_gif(L1, L2, T1, T2, g, frames, fps)
 
-st.image(gif_bytes, caption="Simple Pendulum Comparison Animation", use_container_width=True)
+st.image(gif_bytes, caption="Time Period Comparison Animation", use_container_width=True)
 
 st.download_button(
     label="Download Animation (.gif)",
     data=gif_bytes,
-    file_name=f"pendulum_L1_{L1:.1f}_L2_{L2:.1f}.gif",
+    file_name=f"period_L1_{L1:.1f}_L2_{L2:.1f}.gif",
     mime="image/gif",
 )
